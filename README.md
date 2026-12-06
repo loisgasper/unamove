@@ -4,7 +4,7 @@ Pasabuy-style courier app with real-time rider tracking. Mobile-first, installab
 
 ## Run it on your Mac
 
-You need **Node.js 20 or newer**. Check with `node -v`. If you don't have it, install it from https://nodejs.org (the LTS version).
+You need **Node.js 22.14 or newer**. Check with `node -v`. If you don't have it, install it from https://nodejs.org (the LTS version).
 
 ```bash
 git clone https://github.com/loisgasper/unamove.git

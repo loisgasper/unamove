@@ -11,7 +11,7 @@
     "tunnel": "cloudflared tunnel --url http://localhost:3000"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.14"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
