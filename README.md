@@ -34,7 +34,18 @@ The link changes each time you restart the tunnel. Your laptop must stay on and 
 
 `npm run dev` runs the server and the app with live reload (http://localhost:5173).
 
-## What's in it so far (step 1: foundation)
+## What's in it so far
+
+**Step 2: booking**
+
+- Book a Pasabuy with up to 5 stores, each with its own item list (quantity + item) and an optional cost estimate
+- Pin places by moving the map under the pin, searching a place name, or using your GPS
+- Live fare while booking, with a tap-to-see breakdown. The server re-checks the fare when the order is placed
+- COD or GCash choice (GCash payment itself comes in step 4)
+- Riders see new bookings appear instantly and tap Accept. The first rider to accept gets it, and the customer sees it right away
+- Customers can cancel while no rider has accepted yet
+
+**Step 1: foundation**
 
 - Customer and rider sign up / log in with PH mobile number and password
 - Unamove logo, orange/black theme, installable app (PWA)
@@ -43,10 +54,17 @@ The link changes each time you restart the tunnel. Your laptop must stay on and 
 
 Data is stored in `data/unamove.db` on your laptop. Delete that file to start fresh.
 
+## Maps
+
+Maps use free OpenStreetMap services: map tiles, OSRM for road distance, and Nominatim for place search and addresses. If the routing service is down, the app falls back to straight-line distance × 1.3 and marks the fare "approx.". These are fine for testing. Before launch we'll switch to Google Maps (or paid OSM hosting), which only means changing `server/geo.js` and the tile URL in `src/components/MapView.jsx`.
+
 ## Pricing rules
 
+All fare numbers live in `shared/fare.js`. Change them there and both the app and the server follow.
+
+
 - ₱40 base fare covers the first 4 km from the customer to the first store
-- +₱10 for every extra km
+- +₱10 for every started km past 4 km (4.1 km counts as 1 extra km)
 - +₱20 for every additional store
 - Unamove keeps a flat ₱5 per delivery
 - Payment: COD or GCash (via PayMongo test mode, later)
@@ -54,6 +72,6 @@ Data is stored in `data/unamove.db` on your laptop. Delete that file to start fr
 ## Roadmap
 
 1. ✅ Foundation
-2. Booking: multiple stores with item lists, map pins, live fare
+2. ✅ Booking: multiple stores with item lists, map pins, live fare
 3. Live rider tracking and chat
 4. PayMongo (GCash) test payments, earnings, ready for Google Maps

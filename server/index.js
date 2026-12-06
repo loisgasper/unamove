@@ -5,14 +5,18 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import { authRouter, verifyToken } from './auth.js';
+import { geoRouter } from './geo.js';
+import { ordersRouter } from './orders.js';
 
 const PORT = process.env.PORT || 3000;
 const app = express();
 const httpServer = createServer(app);
 const io = new Server(httpServer);
 
-app.use(express.json());
+app.use(express.json({ limit: '100kb' }));
 app.use('/api/auth', authRouter);
+app.use('/api/geo', geoRouter);
+app.use('/api/orders', ordersRouter(io));
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 // Real-time channel: every connection must carry a valid login token.

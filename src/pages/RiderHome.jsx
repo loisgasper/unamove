@@ -1,12 +1,45 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
+import { useSocketEvent } from '../socket.js';
+import { peso } from '../format.js';
+import OrderCard from '../components/OrderCard.jsx';
 import TopBar from '../components/TopBar.jsx';
 import InstallBanner from '../components/InstallBanner.jsx';
 
 // Going online turns on the phone's GPS. Live sharing to customers comes in step 3;
 // for now this confirms the phone's location works over the secure link.
 export default function RiderHome() {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(null);
+  const [mine, setMine] = useState([]);
+  const [acceptError, setAcceptError] = useState('');
+
+  useEffect(() => {
+    api('/orders/open', { token }).then((d) => setOpen(d.orders)).catch(() => setOpen([]));
+    api('/orders/mine', { token }).then((d) => setMine(d.orders)).catch(() => {});
+  }, [token]);
+  useSocketEvent('orders:new', useCallback((o) => setOpen((l) => [o, ...(l || []).filter((x) => x.id !== o.id)]), []));
+  useSocketEvent('orders:taken', useCallback(({ id }) => setOpen((l) => l?.filter((x) => x.id !== id)), []));
+
+  async function accept(id) {
+    setAcceptError('');
+    try {
+      await api(`/orders/${id}/accept`, { method: 'POST', token });
+      navigate(`/orders/${id}`);
+    } catch (e) {
+      setAcceptError(e.message);
+      setOpen((l) => l?.filter((x) => x.id !== id || !/took/.test(e.message)));
+    }
+  }
+
+  const active = mine.filter((o) => ['accepted', 'buying', 'on_the_way'].includes(o.status));
+  const today = new Date().toISOString().slice(0, 10);
+  const earnedToday = mine
+    .filter((o) => o.status === 'delivered' && o.createdAt.startsWith(today))
+    .reduce((n, o) => n + o.fare.riderEarning, 0);
   const [online, setOnline] = useState(false);
   const [pos, setPos] = useState(null);
   const [gpsError, setGpsError] = useState('');
@@ -72,14 +105,31 @@ export default function RiderHome() {
           </section>
         )}
 
-        <section className="card">
-          <h3>Open orders</h3>
-          <p className="muted">No open orders yet. Customer bookings will show up here for you to pick.</p>
+        {active.length > 0 && (
+          <section>
+            <h3 className="section-title">Your current order</h3>
+            <div className="stack">{active.map((o) => <OrderCard key={o.id} order={o} showEarning />)}</div>
+          </section>
+        )}
+
+        <section>
+          <h3 className="section-title">Open orders {open?.length ? <span className="count">{open.length}</span> : null}</h3>
+          {acceptError && <p className="error">{acceptError}</p>}
+          {open === null && <p className="muted">Loading…</p>}
+          {open?.length === 0 && (
+            <p className="card muted">No open orders right now. New bookings appear here instantly.</p>
+          )}
+          <div className="stack">
+            {open?.map((o) => (
+              <OrderCard key={o.id} order={o} showEarning
+                action={<button className="btn accept-btn" onClick={() => accept(o.id)}>Accept · earn {peso(o.fare.riderEarning)}</button>} />
+            ))}
+          </div>
         </section>
 
         <section className="card">
           <h3>Today's earnings</h3>
-          <p className="big-num">₱0</p>
+          <p className="big-num">{peso(earnedToday)}</p>
           <p className="muted small">Unamove keeps a flat ₱5 per delivery. The rest is yours.</p>
         </section>
       </main>
