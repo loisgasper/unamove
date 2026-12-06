@@ -1,8 +1,23 @@
 import { Router } from 'express';
 import { db } from './db.js';
 import { requireAuth } from './auth.js';
-import { routeKm } from './geo.js';
+import { routeKm, routeVia } from './geo.js';
 import { computeFare } from '../shared/fare.js';
+import { rememberStores } from './places.js';
+import { notifyRiders, notifyUser } from './push.js';
+
+// Rider moves an order forward one step at a time.
+const NEXT_STATUS = { accepted: 'buying', buying: 'on_the_way', on_the_way: 'delivered' };
+const STATUS_PUSH = {
+  accepted: (o) => ({ title: 'Rider found! 🛵', body: `${o.rider.name} accepted your order #${o.id}.` }),
+  buying: () => ({ title: 'At the store 🛒', body: 'Your rider is buying your items now.' }),
+  on_the_way: () => ({ title: 'On the way! 🛵', body: 'Your rider has your items and is heading to you.' }),
+  delivered: (o) => ({ title: 'Delivered ✅', body: `Order #${o.id} is complete. Salamat sa Unamove!` }),
+};
+export function pushStatus(order) {
+  const make = STATUS_PUSH[order.status];
+  if (make) notifyUser(order.customer.id, { ...make(order), url: `/orders/${order.id}`, tag: `order-${order.id}` });
+}
 
 export const MAX_STORES = 5;
 
@@ -29,7 +44,7 @@ async function quote(dropoff, stops) {
   return { fare: computeFare(route.km, stops.length), route: route.line, estimated: route.estimated };
 }
 
-function loadOrder(id) {
+export function loadOrder(id) {
   const o = db.prepare(`
     SELECT o.*, c.name AS customer_name, c.phone AS customer_phone, r.name AS rider_name, r.phone AS rider_phone
     FROM orders o JOIN users c ON c.id = o.customer_id LEFT JOIN users r ON r.id = o.rider_id
@@ -48,6 +63,9 @@ function loadOrder(id) {
     fare: JSON.parse(o.fare_breakdown),
     distanceEstimated: !!o.distance_estimated,
     paymentMethod: o.payment_method,
+    riderLocation: o.rider_lat != null && ['accepted', 'buying', 'on_the_way'].includes(o.status)
+      ? { lat: o.rider_lat, lng: o.rider_lng, heading: o.rider_heading, at: o.rider_loc_at }
+      : null,
   };
 }
 
@@ -92,8 +110,15 @@ export function ordersRouter(io) {
       return info.lastInsertRowid;
     })();
 
+    rememberStores(req.user.id, body.stops);
     const order = loadOrder(id);
     io.to('riders').emit('orders:new', forOpenList(order));
+    notifyRiders({
+      title: `New order · earn ₱${order.fare.riderEarning}`,
+      body: `${order.stops.map((s) => s.name).join(' → ')} · ${order.fare.distanceKm} km`,
+      url: `/orders/${order.id}`,
+      tag: `new-${order.id}`,
+    });
     res.status(201).json({ order });
   });
 
@@ -129,7 +154,44 @@ export function ordersRouter(io) {
     const order = loadOrder(+req.params.id);
     io.to(`user:${order.customer.id}`).emit('order:update', order);
     io.to('riders').emit('orders:taken', { id: order.id });
+    pushStatus(order);
     res.json({ order });
+  });
+
+  r.post('/:id/advance', (req, res) => {
+    const o = loadOrder(+req.params.id);
+    if (!o || o.rider?.id !== req.user.id) return res.status(404).json({ error: 'Order not found.' });
+    const next = NEXT_STATUS[o.status];
+    if (!next || next !== req.body?.status) return res.status(409).json({ error: 'This order already moved on. Refresh the page.' });
+    const stamp = next === 'on_the_way' ? ', picked_up_at = datetime(\'now\')' : next === 'delivered' ? ', delivered_at = datetime(\'now\')' : '';
+    db.prepare(`UPDATE orders SET status = ?${stamp} WHERE id = ? AND status = ?`).run(next, o.id, o.status);
+    const order = loadOrder(o.id);
+    io.to(`user:${order.customer.id}`).to(`user:${req.user.id}`).emit('order:update', order);
+    pushStatus(order);
+    res.json({ order });
+  });
+
+  // Route + ETA from the rider's live position to what's next. Cached ~20 s per order.
+  const etaCache = new Map();
+  r.get('/:id/eta', async (req, res) => {
+    const o = loadOrder(+req.params.id);
+    if (!o || (o.customer.id !== req.user.id && o.rider?.id !== req.user.id)) return res.status(404).json({ error: 'Order not found.' });
+    if (!o.riderLocation) return res.json({ eta: null });
+    const hit = etaCache.get(o.id);
+    if (hit && Date.now() - hit.at < 20000 && hit.status === o.status) return res.json({ eta: hit.eta });
+    const via = o.status === 'on_the_way' ? [o.dropoff] : [...o.stops, o.dropoff];
+    const route = await routeVia([o.riderLocation, ...via]);
+    // add ~10 min shopping time per store not yet bought
+    const shopping = o.status === 'accepted' ? o.stops.length * 10 : o.status === 'buying' ? 10 : 0;
+    const eta = { minutes: Math.max(1, Math.round(route.minutes + shopping)), km: Math.round(route.km * 10) / 10, line: route.line, estimated: route.estimated };
+    etaCache.set(o.id, { at: Date.now(), status: o.status, eta });
+    res.json({ eta });
+  });
+
+  r.get('/:id/messages', (req, res) => {
+    const o = loadOrder(+req.params.id);
+    if (!o || (o.customer.id !== req.user.id && o.rider?.id !== req.user.id)) return res.status(404).json({ error: 'Order not found.' });
+    res.json({ messages: db.prepare('SELECT id, sender_id AS senderId, body, created_at AS createdAt FROM messages WHERE order_id = ? ORDER BY id').all(o.id) });
   });
 
   r.post('/:id/cancel', (req, res) => {

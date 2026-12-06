@@ -55,3 +55,82 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 `);
+
+// Step 3: our own store list, saved addresses, live tracking, chat, push notifications
+db.exec(`
+  CREATE TABLE IF NOT EXISTS stores (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL,
+    address    TEXT NOT NULL,
+    lat        REAL NOT NULL,
+    lng        REAL NOT NULL,
+    use_count  INTEGER NOT NULL DEFAULT 0,
+    last_used  TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (name COLLATE NOCASE, lat, lng)
+  );
+  CREATE TABLE IF NOT EXISTS store_uses (
+    user_id   INTEGER NOT NULL REFERENCES users(id),
+    store_id  INTEGER NOT NULL REFERENCES stores(id),
+    used_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, store_id)
+  );
+  CREATE TABLE IF NOT EXISTS saved_addresses (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id   INTEGER NOT NULL REFERENCES users(id),
+    label     TEXT NOT NULL,
+    address   TEXT NOT NULL,
+    notes     TEXT,
+    lat       REAL NOT NULL,
+    lng       REAL NOT NULL,
+    UNIQUE (user_id, label)
+  );
+  CREATE TABLE IF NOT EXISTS messages (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id   INTEGER NOT NULL REFERENCES orders(id),
+    sender_id  INTEGER NOT NULL REFERENCES users(id),
+    body       TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_messages_order ON messages(order_id, id);
+  CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint  TEXT PRIMARY KEY,
+    user_id   INTEGER NOT NULL REFERENCES users(id),
+    keys      TEXT NOT NULL
+  );
+`);
+
+// Columns added after step 2 (safe to run every start)
+const orderCols = db.prepare('PRAGMA table_info(orders)').all().map((c) => c.name);
+for (const [col, type] of [['rider_lat', 'REAL'], ['rider_lng', 'REAL'], ['rider_heading', 'REAL'], ['rider_loc_at', 'TEXT'],
+  ['picked_up_at', 'TEXT'], ['delivered_at', 'TEXT']]) {
+  if (!orderCols.includes(col)) db.exec(`ALTER TABLE orders ADD COLUMN ${col} ${type}`);
+}
+
+// Step 3: admin role. SQLite can't edit a CHECK rule, so rebuild the users table once.
+const usersSql = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'users'").get().sql;
+if (!usersSql.includes("'admin'")) {
+  db.pragma('foreign_keys = OFF');
+  db.transaction(() => {
+    db.exec(`
+      CREATE TABLE users_new (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        name          TEXT NOT NULL,
+        phone         TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        role          TEXT NOT NULL CHECK (role IN ('customer', 'rider', 'admin')),
+        created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO users_new SELECT * FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_new RENAME TO users;
+    `);
+  })();
+  db.pragma('foreign_keys = ON');
+}
+
+// Stores: only admin-approved ones are shown to customers. Stores customers pin themselves
+// are kept as "suggestions" (approved = 0) for the admin to review.
+const storeCols = db.prepare('PRAGMA table_info(stores)').all().map((c) => c.name);
+if (!storeCols.includes('approved')) db.exec('ALTER TABLE stores ADD COLUMN approved INTEGER NOT NULL DEFAULT 1');
+
+export const dataDir_ = dataDir;

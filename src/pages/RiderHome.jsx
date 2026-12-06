@@ -7,6 +7,7 @@ import { peso } from '../format.js';
 import OrderCard from '../components/OrderCard.jsx';
 import TopBar from '../components/TopBar.jsx';
 import InstallBanner from '../components/InstallBanner.jsx';
+import NotifyBanner from '../components/NotifyBanner.jsx';
 
 // Going online turns on the phone's GPS. Live sharing to customers comes in step 3;
 // for now this confirms the phone's location works over the secure link.
@@ -28,6 +29,7 @@ export default function RiderHome() {
     setAcceptError('');
     try {
       await api(`/orders/${id}/accept`, { method: 'POST', token });
+      window.dispatchEvent(new Event('unamove:refresh-orders'));
       navigate(`/orders/${id}`);
     } catch (e) {
       setAcceptError(e.message);
@@ -133,6 +135,7 @@ export default function RiderHome() {
           <p className="muted small">Unamove keeps a flat ₱5 per delivery. The rest is yours.</p>
         </section>
       </main>
+      <NotifyBanner />
       <InstallBanner />
     </div>
   );

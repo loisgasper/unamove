@@ -32,10 +32,11 @@ The link changes each time you restart the tunnel. Your laptop must stay on and 
 
 ## Test accounts (skip sign up)
 
-While testing, the login screen has **Test as customer** and **Test as rider** buttons. Or log in with:
+While testing, the login screen has **Test as customer**, **Test as rider** and **Test as admin** buttons. Or log in with:
 
 - Customer: `09000000001` / `test1234`
 - Rider: `09000000002` / `test1234`
+- Admin: `09000000000` / `test1234`
 
 These are switched off when the server runs with `NODE_ENV=production`.
 
@@ -44,6 +45,18 @@ These are switched off when the server runs with `NODE_ENV=production`.
 `npm run dev` runs the server and the app with live reload (http://localhost:5173).
 
 ## What's in it so far
+
+**Step 3: live tracking, chat, notifications, admin**
+
+- Live tracking: while a rider has an active order, their phone sends GPS every ~4 seconds. The customer sees a motorcycle that glides along the map, turns to face the direction of travel, with the remaining route and an ETA. GPS is off when there's no active order, and only that order's customer sees it.
+- Rider steps: Accepted → At the store (buying) → On the way → Delivered, plus a Directions button that opens Google Maps.
+- Chat per order, with quick replies in Taglish, unread badge, and a call button.
+- Phone/browser notifications: new orders (riders), rider accepted / buying / on the way / delivered (customers), and new chat messages. A banner asks every time the app opens until notifications are on. On iPhone, notifications need the app added to the Home Screen first.
+- Delivery spot: "Use my current location" first, then drag to fine-tune. Save addresses as Home or Work.
+- Stores: search checks the Unamove store list first, then OpenStreetMap. Recent and popular stores show as quick picks and pins. A customer can pin a store that isn't listed, for that order only. It goes to the admin as a suggestion.
+- Admin account: manage the store list (add, edit, move pin, approve suggestions, delete) and see Unamove earnings and order counts.
+- Login protection: max 5 wrong passwords per number per 15 minutes, and a random secret key made on first run (in `data/`).
+
 
 **Step 2: booking**
 
@@ -82,5 +95,6 @@ All fare numbers live in `shared/fare.js`. Change them there and both the app an
 
 1. ✅ Foundation
 2. ✅ Booking: multiple stores with item lists, map pins, live fare
-3. Live rider tracking and chat
+3. ✅ Live rider tracking, chat, notifications, admin store list
 4. PayMongo (GCash) test payments, earnings, ready for Google Maps
+5. Safety and accounts: rider approval with ID, admin user management, forgot password

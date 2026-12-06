@@ -7,9 +7,14 @@ import { Server } from 'socket.io';
 import { authRouter, verifyToken, seedTestAccounts, DEV_MODE } from './auth.js';
 import { geoRouter } from './geo.js';
 import { ordersRouter } from './orders.js';
+import { placesRouter } from './places.js';
+import { pushRouter } from './push.js';
+import { attachLive } from './live.js';
+import { adminRouter } from './admin.js';
 
 const PORT = process.env.PORT || 3000;
 const app = express();
+app.set('trust proxy', 'loopback'); // real visitor IP through the Cloudflare tunnel
 const httpServer = createServer(app);
 const io = new Server(httpServer);
 
@@ -17,6 +22,9 @@ app.use(express.json({ limit: '100kb' }));
 app.use('/api/auth', authRouter);
 app.use('/api/geo', geoRouter);
 app.use('/api/orders', ordersRouter(io));
+app.use('/api/places', placesRouter);
+app.use('/api/push', pushRouter);
+app.use('/api/admin', adminRouter);
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 // Real-time channel: every connection must carry a valid login token.
@@ -32,6 +40,7 @@ io.on('connection', (socket) => {
   socket.join(`user:${user.id}`);
   if (user.role === 'rider') socket.join('riders');
 });
+attachLive(io);
 
 // Serve the built app (npm start). In dev, Vite serves it instead.
 const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');

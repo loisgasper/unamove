@@ -9,7 +9,7 @@ export default function TopBar() {
         <span><b>UNA</b><em>MOVE</em></span>
       </div>
       <div className="topbar-right">
-        <span className={`role-chip ${user.role}`}>{user.role === 'rider' ? 'Rider' : 'Customer'}</span>
+        <span className={`role-chip ${user.role}`}>{{ rider: 'Rider', admin: 'Admin', customer: 'Customer' }[user.role]}</span>
         <button className="link-btn" onClick={logout}>Log out</button>
       </div>
     </header>

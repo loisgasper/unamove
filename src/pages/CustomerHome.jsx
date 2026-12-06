@@ -7,6 +7,7 @@ import { peso } from '../format.js';
 import { FARE } from '../../shared/fare.js';
 import TopBar from '../components/TopBar.jsx';
 import InstallBanner from '../components/InstallBanner.jsx';
+import NotifyBanner from '../components/NotifyBanner.jsx';
 import OrderCard from '../components/OrderCard.jsx';
 
 export default function CustomerHome() {
@@ -47,6 +48,7 @@ export default function CustomerHome() {
           <p className="muted small">Pay by Cash on Delivery or GCash.</p>
         </section>
       </main>
+      <NotifyBanner />
       <InstallBanner />
     </div>
   );

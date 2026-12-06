@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { haversineKm } from '../shared/fare.js';
 import { requireAuth } from './auth.js';
+import { searchOwnStores } from './places.js';
 
 // Free OpenStreetMap services for now. Swap these for Google Maps later
 // (Directions + Geocoding) without touching the rest of the app.
@@ -24,6 +25,23 @@ export async function routeKm(from, to) {
     };
   } catch {
     return { km: haversineKm(from, to) * ROAD_FACTOR, line: [[from.lat, from.lng], [to.lat, to.lng]], estimated: true };
+  }
+}
+
+/** Road route through several points (rider -> stores -> customer). Returns km, minutes and the line. */
+export async function routeVia(points) {
+  try {
+    const coords = points.map((p) => `${p.lng},${p.lat}`).join(';');
+    const res = await fetch(`${OSRM}/route/v1/driving/${coords}?overview=simplified&geometries=geojson`, {
+      headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(6000),
+    });
+    const r = (await res.json()).routes?.[0];
+    if (!r) throw new Error('no route');
+    return { km: r.distance / 1000, minutes: r.duration / 60, line: r.geometry.coordinates.map(([lng, lat]) => [lat, lng]), estimated: false };
+  } catch {
+    let km = 0;
+    for (let i = 1; i < points.length; i++) km += haversineKm(points[i - 1], points[i]) * ROAD_FACTOR;
+    return { km, minutes: (km / 25) * 60, line: points.map((p) => [p.lat, p.lng]), estimated: true }; // ~25 km/h city riding
   }
 }
 
@@ -60,17 +78,21 @@ geoRouter.get('/search', async (req, res) => {
   const near = req.query.lat && req.query.lng
     ? `&viewbox=${+req.query.lng - 0.3},${+req.query.lat + 0.3},${+req.query.lng + 0.3},${+req.query.lat - 0.3}`
     : '';
+  const center = { lat: +req.query.lat, lng: +req.query.lng };
+  const own = searchOwnStores(q, center).map((s) => ({ ...s, source: 'unamove' }));
   try {
     const data = await nominatim(`/search?format=jsonv2&addressdetails=1&limit=6&countrycodes=ph${near}&q=${encodeURIComponent(q)}`);
     res.json({
-      results: data.map((d) => ({
+      results: [...own, ...data.map((d) => ({
         name: d.name || d.display_name.split(',')[0],
         address: shortAddress(d.address, d.display_name),
         lat: +d.lat,
         lng: +d.lon,
-      })),
+        source: 'osm',
+      }))],
     });
   } catch {
+    if (own.length) return res.json({ results: own });
     res.status(502).json({ error: 'Search is unavailable right now. Move the map to place the pin instead.' });
   }
 });

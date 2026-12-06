@@ -23,6 +23,12 @@ export default function Book() {
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [savedAs, setSavedAs] = useState('');
+
+  async function saveAddress(label) {
+    await api('/places/addresses', { method: 'POST', token, body: { ...dropoff, notes, label } }).catch(() => {});
+    setSavedAs(label);
+  }
 
   const located = stops.filter((s) => s.lat != null);
   const quoteKey = dropoff && located.length ? JSON.stringify([dropoff.lat, dropoff.lng, located.map((s) => [s.lat, s.lng])]) : '';
@@ -73,8 +79,13 @@ export default function Book() {
         initial={current?.lat != null ? current : null}
         onClose={() => setPicker(null)}
         onConfirm={(loc) => {
-          if (isDrop) setDropoff(loc);
-          else updateStop(picker, { lat: loc.lat, lng: loc.lng, address: loc.address });
+          if (isDrop) {
+            setDropoff(loc);
+            if (loc.notes) setNotes(loc.notes);
+            setSavedAs('');
+          } else {
+            updateStop(picker, { lat: loc.lat, lng: loc.lng, address: loc.address, ...(loc.name ? { name: loc.name } : {}) });
+          }
           setPicker(null);
         }}
       />
@@ -103,6 +114,16 @@ export default function Book() {
           </button>
           <input className="mt" placeholder="Landmark or notes for the rider (optional)" value={notes}
             onChange={(e) => setNotes(e.target.value)} maxLength={300} />
+          {dropoff && (
+            <div className="save-row">
+              {savedAs ? <span className="muted small">✓ Saved as {savedAs}</span> : (
+                <>
+                  <span className="muted small">Save address:</span>
+                  {['Home', 'Work'].map((l) => <button key={l} className="chip small" onClick={() => saveAddress(l)}>{l === 'Home' ? '🏠' : '🏢'} {l}</button>)}
+                </>
+              )}
+            </div>
+          )}
         </section>
 
         {stops.map((s, i) => (

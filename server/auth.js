@@ -1,10 +1,26 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { db } from './db.js';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { db, dataDir_ } from './db.js';
 
-// For local testing only. Set JWT_SECRET in the environment before going live.
-const SECRET = process.env.JWT_SECRET || 'unamove-dev-secret-change-me';
+// Login-token secret: from JWT_SECRET, or a random one made on first run and kept in data/.
+const secretFile = join(dataDir_, 'secret.key');
+if (!process.env.JWT_SECRET && !existsSync(secretFile)) writeFileSync(secretFile, randomBytes(48).toString('hex'));
+const SECRET = process.env.JWT_SECRET || readFileSync(secretFile, 'utf8');
+
+// Max 5 wrong passwords per number per 15 minutes, and 30 login tries per device (IP) per 15 minutes.
+const WINDOW = 15 * 60 * 1000;
+const attempts = new Map();
+function tooMany(key, max) {
+  const now = Date.now();
+  const list = (attempts.get(key) || []).filter((t) => now - t < WINDOW);
+  attempts.set(key, list);
+  return list.length >= max;
+}
+const recordFail = (key) => attempts.set(key, [...(attempts.get(key) || []), Date.now()]);
 
 const publicUser = (u) => ({ id: u.id, name: u.name, phone: u.phone, role: u.role });
 const sign = (u) => jwt.sign({ id: u.id, role: u.role }, SECRET, { expiresIn: '30d' });
@@ -39,10 +55,18 @@ authRouter.post('/register', (req, res) => {
 
 authRouter.post('/login', (req, res) => {
   const { phone, password } = req.body || {};
+  const ipKey = `ip:${req.ip}`;
+  const phoneKey = `phone:${normalizePhone(phone)}`;
+  if (tooMany(ipKey, 30) || tooMany(phoneKey, 5)) {
+    return res.status(429).json({ error: 'Too many wrong tries. Please wait 15 minutes and try again.' });
+  }
   const user = db.prepare('SELECT * FROM users WHERE phone = ?').get(normalizePhone(phone));
   if (!user || !bcrypt.compareSync(password || '', user.password_hash)) {
+    recordFail(ipKey);
+    recordFail(phoneKey);
     return res.status(401).json({ error: 'Wrong number or password.' });
   }
+  attempts.delete(phoneKey);
   res.json({ token: sign(user), user: publicUser(user) });
 });
 
@@ -54,6 +78,10 @@ export function verifyToken(token) {
   } catch {
     return null;
   }
+}
+
+export function requireAdmin(req, res, next) {
+  requireAuth(req, res, () => (req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Admins only.' })));
 }
 
 export function requireAuth(req, res, next) {
@@ -71,6 +99,7 @@ export const DEV_MODE = process.env.NODE_ENV !== 'production';
 export const TEST_ACCOUNTS = [
   { name: 'Test Customer', phone: '09000000001', password: 'test1234', role: 'customer' },
   { name: 'Test Rider', phone: '09000000002', password: 'test1234', role: 'rider' },
+  { name: 'Unamove Admin', phone: '09000000000', password: 'test1234', role: 'admin' },
 ];
 
 export function seedTestAccounts() {

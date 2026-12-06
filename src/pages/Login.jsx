@@ -50,6 +50,7 @@ export default function Login() {
               <button type="button" onClick={() => testLogin('customer').catch((e) => setError(e.message))}>🛍️ Test as customer</button>
               <button type="button" onClick={() => testLogin('rider').catch((e) => setError(e.message))}>🛵 Test as rider</button>
             </div>
+            <button type="button" className="link-btn dark admin-test" onClick={() => testLogin('admin').catch((e) => setError(e.message))}>🔑 Test as admin</button>
           </div>
         )}
         <p className="muted center">New here? <Link to="/register">Create an account</Link></p>
