@@ -30,6 +30,15 @@ Phones only share GPS with secure (`https://`) pages, so we use a free Cloudflar
 
 The link changes each time you restart the tunnel. Your laptop must stay on and awake while you test.
 
+## Test accounts (skip sign up)
+
+While testing, the login screen has **Test as customer** and **Test as rider** buttons. Or log in with:
+
+- Customer: `09000000001` / `test1234`
+- Rider: `09000000002` / `test1234`
+
+These are switched off when the server runs with `NODE_ENV=production`.
+
 ## For development
 
 `npm run dev` runs the server and the app with live reload (http://localhost:5173).

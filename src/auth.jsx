@@ -30,10 +30,11 @@ export function AuthProvider({ children }) {
   }
 
   const login = (phone, password) => api('/auth/login', { method: 'POST', body: { phone, password } }).then(saveSession);
+  const testLogin = (role) => api('/auth/test-login', { method: 'POST', body: { role } }).then(saveSession);
   const register = (form) => api('/auth/register', { method: 'POST', body: form }).then(saveSession);
 
   return (
-    <AuthContext.Provider value={{ token, user, loading, login, register, logout }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ token, user, loading, login, testLogin, register, logout }}>{children}</AuthContext.Provider>
   );
 }
 

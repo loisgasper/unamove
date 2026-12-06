@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { api } from '../api.js';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import InstallBanner from '../components/InstallBanner.jsx';
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, testLogin } = useAuth();
+  const [testMode, setTestMode] = useState(false);
+  useEffect(() => { api('/auth/config').then((c) => setTestMode(c.testLogin)).catch(() => {}); }, []);
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -40,6 +43,15 @@ export default function Login() {
         </label>
         {error && <p className="error">{error}</p>}
         <button className="btn" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
+        {testMode && (
+          <div className="test-login">
+            <p className="small">Test mode: skip sign up</p>
+            <div className="segmented">
+              <button type="button" onClick={() => testLogin('customer').catch((e) => setError(e.message))}>🛍️ Test as customer</button>
+              <button type="button" onClick={() => testLogin('rider').catch((e) => setError(e.message))}>🛵 Test as rider</button>
+            </div>
+          </div>
+        )}
         <p className="muted center">New here? <Link to="/register">Create an account</Link></p>
       </form>
       <InstallBanner />

@@ -65,3 +65,26 @@ export function requireAuth(req, res, next) {
 }
 
 authRouter.get('/me', requireAuth, (req, res) => res.json({ user: req.user }));
+
+// ---- Test accounts for local testing only. Turned off when NODE_ENV=production. ----
+export const DEV_MODE = process.env.NODE_ENV !== 'production';
+export const TEST_ACCOUNTS = [
+  { name: 'Test Customer', phone: '09000000001', password: 'test1234', role: 'customer' },
+  { name: 'Test Rider', phone: '09000000002', password: 'test1234', role: 'rider' },
+];
+
+export function seedTestAccounts() {
+  if (!DEV_MODE) return;
+  const insert = db.prepare('INSERT OR IGNORE INTO users (name, phone, password_hash, role) VALUES (?, ?, ?, ?)');
+  for (const a of TEST_ACCOUNTS) insert.run(a.name, a.phone, bcrypt.hashSync(a.password, 10), a.role);
+}
+
+authRouter.post('/test-login', (req, res) => {
+  if (!DEV_MODE) return res.status(404).json({ error: 'Not available.' });
+  const acct = TEST_ACCOUNTS.find((a) => a.role === req.body?.role);
+  const user = acct && db.prepare('SELECT * FROM users WHERE phone = ?').get(acct.phone);
+  if (!user) return res.status(404).json({ error: 'Test account not found.' });
+  res.json({ token: sign(user), user: publicUser(user) });
+});
+
+authRouter.get('/config', (_req, res) => res.json({ testLogin: DEV_MODE }));

@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
-import { authRouter, verifyToken } from './auth.js';
+import { authRouter, verifyToken, seedTestAccounts, DEV_MODE } from './auth.js';
 import { geoRouter } from './geo.js';
 import { ordersRouter } from './orders.js';
 
@@ -40,8 +40,11 @@ if (existsSync(dist)) {
   app.get(/^\/(?!api|socket\.io).*/, (_req, res) => res.sendFile(join(dist, 'index.html')));
 }
 
+seedTestAccounts();
+
 httpServer.listen(PORT, () => {
   console.log(`\n  Unamove server running at http://localhost:${PORT}`);
+  if (DEV_MODE) console.log('  Test mode: one-tap "Test as customer / rider" buttons are on the login screen.');
   if (existsSync(dist)) console.log('  For phone testing, run "npm run tunnel" in a second Terminal tab.\n');
 });
 

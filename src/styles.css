@@ -227,3 +227,6 @@ input:focus { border-color: var(--orange); }
 .item-list { margin: 8px 0 4px; padding-left: 18px; }
 .item-list li { padding: 3px 0; }
 .leaflet-control-attribution { font-size: 9px; }
+.test-login { border: 2px dashed var(--line); border-radius: 12px; padding: 10px; }
+.test-login p { margin: 0 0 8px; color: var(--gray); text-align: center; font-weight: 600; }
+.test-login .segmented button { font-size: 0.85rem; padding: 11px 6px; }
